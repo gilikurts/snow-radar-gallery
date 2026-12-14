@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snow Radar Gallery</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f4f6f7;--surface:#fff;--fg:#14212b;--muted:#5b6b78;--line:#d6dde2;--accent:#2b8cc4}
+@media (prefers-color-scheme:dark){:root{--bg:#0f161b;--surface:#172128;--fg:#e4ecf1;--muted:#93a4b0;--line:#2a3843;--accent:#5fb3e0;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 16px 40px;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1400px;margin:auto;display:flex;flex-direction:column;gap:14px}
+h1{font-size:24px;margin:0 0 4px}
+p{margin:0;color:var(--muted);max-width:75ch}
+p a{color:var(--accent)}
+select,button,.range input{font:inherit;font-size:14px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--fg)}
+.range input{width:84px}
+button{cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+summary{cursor:pointer;font-weight:600}
+.explain{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:0 32px;color:var(--muted)}
+.explain h3{font-size:15px;color:var(--fg);margin:12px 0 4px}
+.explain p{margin-bottom:8px}
+.explain ol{margin:0 0 8px;padding-left:20px}
+.explain b{color:var(--fg)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:var(--muted)}
+.bar label{display:flex;gap:6px;align-items:center}
+#map{height:min(60vh,560px);border:1px solid var(--line);border-radius:8px;background:#13232e}
+#map.off{height:auto;padding:14px;color:#e4ecf1}
+.legend i{display:inline-block;width:22px;height:8px;border-radius:2px;margin-right:6px}
+.panel{width:250px;max-height:calc(min(60vh,560px) - 50px);overflow:auto;border-radius:6px;background:#fff;color:#14212b;font-size:12px;line-height:1.5;box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.panel button{padding:0;border:0;background:none;color:inherit;font-size:12px}
+.panel #panelTitle{display:block;width:100%;padding:6px 10px;text-align:left;color:#5b6b78}
+.panel #panelTitle b{color:#14212b}
+.layer{padding:4px 10px;border-top:1px solid #e3e8eb;cursor:grab}
+.layer.over{box-shadow:inset 0 2px 0 #2b8cc4}
+.layer .name{display:flex;align-items:center;gap:6px}
+.layer .name label{flex:1;display:flex;align-items:center;gap:6px;cursor:pointer}
+.layer input{margin:0}
+.layer .grip{color:#8a97a1;letter-spacing:-3px}
+.panel .fold{width:14px}
+.layer .key{margin:2px 0 2px 24px;color:#3c4a55}
+.layer i{display:inline-block;width:18px;height:6px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.layer i.box{width:14px;height:11px;border-radius:2px}
+.layer i.scale{width:70px;height:8px;margin:0 6px}
+#map .leaflet-control-attribution{max-width:min(560px,90vw);white-space:normal}
+.arrow{font-size:10px;line-height:10px;text-shadow:0 0 1px #000}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:12px}
+.card{display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:8px;text-align:left}
+.card:hover{border-color:var(--accent)}
+.card img,.pair img{display:block;width:100%;aspect-ratio:900/340;border-radius:4px;background:#440154}
+.info{display:flex;flex-wrap:wrap;gap:0 12px;font-size:13px;color:var(--muted)}
+.info b{color:var(--fg)}
+#pages{justify-content:center}
+dialog{width:min(1500px,100vw);max-width:none;max-height:100dvh;border:0;border-radius:10px;padding:16px;background:#0f161b;color:#e4ecf1}
+dialog::backdrop{background:rgba(0,0,0,.75)}
+dialog .bar{justify-content:space-between;margin-bottom:10px}
+dialog button{background:#172128;color:#e4ecf1;border-color:#2a3843}
+dialog .info{color:#93a4b0}
+dialog .info b{color:#e4ecf1}
+dialog h2{font-size:14px;font-weight:500;margin:12px 0 4px;color:#93a4b0}
+/* Long flight lines scroll sideways; image, elevation and SMB stay under each other */
+#along{overflow-x:auto}
+#along h2{position:sticky;left:0;width:max-content;max-width:100%}
+.row{display:flex}
+.row>*{flex:1 1 0;min-width:0}
+#strip{height:220px}
+#strip button{padding:0;border:0;border-radius:0;background:none}
+#strip img{width:100%;height:100%;display:block}
+#strip .current{outline:2px solid #fff;outline-offset:-2px;z-index:1}
+#strip .added{outline:2px solid #00e5ff;outline-offset:-2px;z-index:1}
+#mini{height:240px;border-radius:6px;background:#13232e;margin-bottom:6px}
+#profile{position:relative;display:flex;flex-direction:column;justify-content:space-between;height:110px;background:#172128}
+#profile .row{position:absolute;inset:0}
+#profile svg{height:100%;border-left:1px solid #2a3843}
+#profile .current{background:rgba(255,255,255,.16)}
+#profile .added{background:rgba(0,229,255,.2)}
+#profile span{position:sticky;left:6px;width:max-content;font-size:12px;text-shadow:0 0 3px #000}
+#smb .row>span{height:24px;line-height:24px;font-size:11px;font-weight:600;text-align:center;overflow:hidden;white-space:nowrap}
+.scaled{position:relative}
+.scaled span{position:absolute;left:6px;font-size:12px;text-shadow:0 0 3px #000,0 0 3px #000}
+#top{top:2px}
+#bottom{bottom:2px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:0 12px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <p>CReSIS Snow Radar frames on the map. Click a line or an image to open a frame, join it with its neighbours along the flight, and compare the raw and cleaned data. <a href="https://github.com/gilikurts/snow-radar-gallery">Run it on your own data</a>.</p>
+  </header>
+  <details>
+    <summary>What am I looking at, and how were the images made?</summary>
+    <div class="explain">
+      <div>
+        <h3>What you see</h3>
+        <p>Each image is a vertical slice through the snow under the aircraft. Left to right is distance along the flight; top to bottom is depth, from 0.5 m above the surface to 8 m below it. Bright colours are strong radar echoes.</p>
+        <p>The surface is at the same height everywhere, because the images are flattened on it; the real shape of the ground is in the height profile below them, and in the unprocessed image of each frame. Lines below the surface are buried layers, where the snow or ice changes. Where the lines go up or down, the layer gets shallower or deeper.</p>
+        <p>Dark blocks are places where no surface was found or nothing was recorded.</p>
+      </div>
+      <div>
+        <h3>What was done to the raw data</h3>
+        <ol>
+          <li><b>Find the surface.</b> In every radar trace, the jump from quiet air to snow, followed as one continuous line.</li>
+          <li><b>Flatten.</b> Every trace is shifted so that its surface is at depth 0.</li>
+          <li><b>Remove the fading with depth.</b> Echoes get weaker with depth. This trend is estimated from the neighbouring 500 traces and subtracted, so deep layers become visible.</li>
+          <li><b>Average.</b> Over 10 traces and 5 cm of depth, to reduce noise.</li>
+          <li><b>Scale the brightness.</b> Relative to the neighbouring 500 traces.</li>
+        </ol>
+        <p>Because of steps 3 and 5, compare the shape and depth of the layers, not how bright they are in different places. Depth assumes a constant wave speed in snow (permittivity 1.53).</p>
+        <p id="skipped" hidden></p>
+      </div>
+    </div>
+  </details>
+  <div class="bar">
+    <label>Season <select id="year"></select></label>
+    <label>Flight segment <select id="segment"></select></label>
+    <span class="range" id="elevationRange">Mean elevation (m) <input type="number" aria-label="Lowest mean elevation"> to <input type="number" aria-label="Highest mean elevation"></span>
+    <span class="range" id="smbRange">Mean SMB (mm w.e./yr) <input type="number" aria-label="Lowest mean SMB"> to <input type="number" aria-label="Highest mean SMB"></span>
+    <label>Colour lines by <select id="colour"><option value="year">Season</option><option value="elevation">Surface elevation</option><option value="smb">Surface mass balance</option></select></label>
+    <span id="count"></span>
+  </div>
+  <div id="map"></div>
+  <div class="grid" id="grid"></div>
+  <div class="bar" id="pages"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+</main>
+
+<dialog id="viewer" aria-label="Frame viewer">
+  <div class="bar">
+    <span><button id="addBefore">&#9664; Add previous</button> <button id="addAfter">Add next &#9654;</button> <button id="addAll"></button></span>
+    <span><button id="removeFirst">Remove first</button> <button id="removeLast">Remove last</button></span>
+    <span id="joined"></span>
+    <button id="close">Close</button>
+  </div>
+  <div id="mini"></div>
+  <div class="info legend"><span><i style="background:#fff"></i>Frame shown at the bottom</span><span><i style="background:#00e5ff"></i>Frame added last</span><span><i style="background:#999"></i>Rest of the segment</span></div>
+  <div id="along"><div>
+  <h2>Cleaned, 0.5 m above to 8 m below the surface</h2>
+  <div class="row" id="strip"></div>
+  <h2 id="heights"></h2>
+  <div id="profile"></div>
+  <div id="smb"><h2>Surface mass balance (mm w.e. per year)</h2><div class="row"></div></div>
+  </div></div>
+  <div class="info" id="current" style="margin-top:14px"></div>
+  <div class="pair">
+    <div><h2>Not processed, at its true elevation</h2><div class="scaled"><img id="true" alt="Unprocessed frame on an elevation axis"><span id="top"></span><span id="bottom"></span></div></div>
+    <div><h2>Raw, aligned on the CReSIS surface</h2><img id="raw" alt="Raw frame"></div>
+  </div>
+</dialog>
+
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const PER_PAGE=48, FRAME_WIDTH=260, ARROW_ZOOM=8;
+const YEAR_COLOURS=["#ff6b6b","#ffa94d","#ffd43b","#69db7c","#4dabf7","#b197fc","#f783ac","#66d9e8"];
+const PLASMA=["#0d0887","#9a179b","#eb7852","#f0f921"];
+const $=id=>document.getElementById(id);
+const F=GALLERY.frames, years=[...new Set(F.map(f=>f.year))].sort();
+const known=a=>(a||[]).filter(v=>v!=null);
+const mean=a=>a.length?Math.round(a.reduce((s,v)=>s+v,0)/a.length):null;
+F.forEach((f,i)=>{f.i=i; f.meanElevation=mean(known(f.elevation)); f.meanSmb=mean(known(f.smb))});
+let page=0;
+
+// Colours
+const heights=F.map(f=>f.meanElevation).filter(v=>v!=null);
+const Z=heights.length?[Math.min(...heights),Math.max(...heights)]:[0,1];
+const SMB=GALLERY.smb, S=SMB&&SMB.limit;
+function ramp(stops,t){
+  const x=Math.min(1,Math.max(0,t))*(stops.length-1), k=Math.min(stops.length-2,Math.floor(x));
+  const channel=(c,o)=>parseInt(c.slice(o,o+2),16), mix=o=>Math.round(channel(stops[k],o)*(1-x+k)+channel(stops[k+1],o)*(x-k));
+  return `rgb(${mix(1)},${mix(3)},${mix(5)})`}
+const yearColour=y=>YEAR_COLOURS[years.indexOf(y)%YEAR_COLOURS.length];
+const smbColour=v=>v==null?"#888":ramp(SMB.colours,(v+S)/(2*S));
+const colour=f=>$("colour").value==="year"?yearColour(f.year):$("colour").value==="smb"?smbColour(f.meanSmb)
+  :f.meanElevation==null?"#888":ramp(PLASMA,(f.meanElevation-Z[0])/(Z[1]-Z[0]||1));
+
+// Frame list
+// A range with an empty field is open on that side; a frame without a value passes only when both are empty
+function inRange(id,value){
+  const [lo,hi]=[...$(id).querySelectorAll("input")].map(i=>i.value);
+  return lo===""&&hi===""||value!=null&&(lo===""||value>=+lo)&&(hi===""||value<=+hi)}
+const shown=()=>F.filter(f=>(!$("year").value||f.year===$("year").value)&&(!$("segment").value||f.segment===$("segment").value)
+  &&inRange("elevationRange",f.meanElevation)&&inRange("smbRange",f.meanSmb));
+const place=f=>{const [lat,lon]=f.track[f.track.length>>1]; return `${Math.abs(lat).toFixed(2)}°${lat<0?"S":"N"} ${Math.abs(lon).toFixed(2)}°${lon<0?"W":"E"}`};
+const info=f=>`<b>${f.id}</b><span>${place(f)}</span>`+(f.meanElevation!=null?`<span>${f.meanElevation} m</span>`:"")+(f.meanSmb!=null?`<span>SMB ${f.meanSmb} mm w.e./yr</span>`:"");
+function fill(select,values){const old=select.value; select.innerHTML='<option value="">All</option>'+values.map(v=>`<option>${v}</option>`).join(""); if(values.includes(old)) select.value=old}
+function renderList(){
+  const list=shown(), n=Math.ceil(list.length/PER_PAGE);
+  $("count").textContent=`${list.length.toLocaleString("en")} frames`;
+  $("grid").innerHTML=list.slice(page*PER_PAGE,(page+1)*PER_PAGE).map(f=>`<button class="card" onclick="openFrame(${f.i})"><img loading="lazy" src="images/${f.id}.jpg" alt=""><span class="info">${info(f)}</span></button>`).join("");
+  $("pages").hidden=n<2; $("page").textContent=`Page ${page+1} of ${n}`; $("prev").disabled=page===0; $("next").disabled=page>=n-1}
+function turn(step){page+=step; renderList(); $("grid").scrollIntoView()}
+
+// Map
+// Far out every frame is a dot, since its line is too short to see; closer in, an arrow shows the flight direction.
+const OUTLINE="#10202b";
+let map, lines, dots, arrows, lineRenderer;
+let layers=[], dragged=null;      // map layers, the top one first
+function addSatellite(target){
+  L.tileLayer("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg",{maxNativeZoom:13,maxZoom:14,
+    attribution:'<a href="https://s2maps.eu">Sentinel-2 cloudless - https://s2maps.eu</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>'}).addTo(target)}
+const arrow=(f,c,pane="markerPane")=>L.marker(f.track[f.track.length>>1],{pane,interactive:false,keyboard:false,icon:L.divIcon({className:"",iconSize:[10,10],
+  html:`<div class="arrow" style="color:${c};transform:rotate(${f.bearing}deg)">&#9650;</div>`})});
+const edge=(f,options)=>L.polyline(f.track,{color:"#14212b",weight:7,interactive:false,...options});      // dark edge, to stand out on snow
+function drawLines(){
+  if(!map) return;
+  [lines,dots,arrows].forEach(l=>l.clearLayers());
+  const renderer=lineRenderer;
+  shown().forEach(f=>{
+    const add=(shape,layer)=>shape.bindTooltip(f.id).on("click",()=>openFrame(f.i)).addTo(layer);
+    edge(f,{renderer}).addTo(lines);
+    add(L.polyline(f.track,{renderer,color:colour(f),weight:4}),lines);
+    add(L.circleMarker(f.track[f.track.length>>1],{renderer,radius:5,color:"#14212b",weight:1.5,fillColor:colour(f),fillOpacity:1}),dots);
+    arrow(f,colour(f),"arrows").addTo(arrows)})}
+function zoomToLines(){const tracks=shown().map(f=>f.track); if(map&&tracks.length) map.fitBounds(tracks.flat(),{padding:[30,30],maxZoom:10})}
+function drawMap(){
+  if(!window.L){$("map").className="off"; $("map").textContent="The map needs an internet connection. The images below work without it."; return}
+  map=L.map("map",{maxZoom:14});
+  map.attributionControl.addAttribution('Radar: <a href="https://data.cresis.ku.edu">CReSIS Snow Radar</a>, University of Kansas');
+  [lines,dots,arrows]=[0,0,0].map(()=>L.layerGroup());
+  const layer=(id,name,group,legend,pane=id)=>{
+    if(!map.getPane(pane)) map.createPane(pane);
+    if(id!=="lines") map.getPane(pane).style.pointerEvents="none";      // clicks reach the flight lines under it
+    layers.push({id,name,group,legend,pane,on:true,open:true})};
+  layer("arrows","Flight direction",arrows,()=>"&#9650; shown when zoomed in");
+  layer("lines","Flight lines",lines,linesLegend);
+  lineRenderer=L.canvas({pane:"lines"});
+  if(GALLERY.outlines){
+    const outlines=L.layerGroup();
+    layer("outlines","Glacier outlines",outlines,()=>`<i class="box" style="border:2px solid ${OUTLINE}"></i>${escaped(GALLERY.outlines.name)}`);
+    const renderer=L.canvas({pane:"outlines"}), script=document.createElement("script"); script.src="outlines.js"; document.body.append(script);
+    script.onload=()=>OUTLINES.forEach(rings=>L.polygon(rings,{renderer,interactive:false,color:OUTLINE,weight:1,fill:false}).addTo(outlines))}
+  if(SMB){
+    map.createPane("smb");
+    layer("smb","Surface mass balance",L.imageOverlay("smb.png",SMB.bounds,{pane:"smb",opacity:.85}),()=>scale(SMB.colours,-S,"+"+S,"mm w.e. per year")+escaped(SMB.name))}
+  const satellite=L.layerGroup(); addSatellite(satellite);
+  layer("satellite","Satellite image",satellite,()=>"Sentinel-2 cloudless 2016, EOX","tilePane");
+  const panel=L.control({position:"topright"});
+  panel.onAdd=()=>{
+    const box=L.DomUtil.create("div","panel"), small=innerWidth<700;
+    box.innerHTML=`<button id="panelTitle" aria-expanded="${!small}"><b>Layers</b> drag to reorder; top is drawn on top</button><div id="panelBody" ${small?"hidden":""}></div>`;
+    L.DomEvent.disableClickPropagation(box); L.DomEvent.disableScrollPropagation(box); return box};
+  panel.addTo(map);
+  $("panelTitle").onclick=()=>{const body=$("panelBody"); body.hidden=!body.hidden; $("panelTitle").setAttribute("aria-expanded",!body.hidden)};
+  zoomToLines(); applyLayers(); drawPanel(); map.on("zoomend",applyLayers)}
+function applyLayers(){
+  const near=map.getZoom()>=ARROW_ZOOM, put=(group,on)=>on?group.addTo(map):group.remove();
+  layers.forEach((l,k)=>{
+    map.getPane(l.pane).style.zIndex=590-k*10;
+    put(l.group,l.on&&(l.id!=="arrows"||near));
+    if(l.id==="lines") put(dots,l.on&&!near);
+    if(l.id==="outlines") map.getPane("outlines").style.opacity=near?1:.3})}
+
+// Layers panel
+const escaped=text=>{const span=document.createElement("span"); span.textContent=text; return span.innerHTML};
+const scale=(stops,lo,hi,unit)=>`<div>${lo}<i class="scale" style="background:linear-gradient(90deg,${stops.join()})"></i>${hi} ${unit}</div>`;
+function linesLegend(){
+  const by=$("colour").value;
+  return by==="year"?years.map(y=>`<div><i style="background:${yearColour(y)}"></i>${y} (${F.filter(f=>f.year===y).length})</div>`).join("")
+    :by==="elevation"?scale(PLASMA,Z[0],Z[1],"m"):"Same colours as the surface mass balance; grey: no data"}
+function drawPanel(){
+  if(!map) return;
+  $("panelBody").innerHTML=layers.map((l,k)=>`<div class="layer" draggable="true" data-k="${k}"><div class="name"><span class="grip">&#8942;&#8942;</span>
+    <button class="fold" aria-label="Legend of ${l.name}" aria-expanded="${l.open}">${l.open?"&#9662;":"&#9656;"}</button>
+    <label><input type="checkbox" ${l.on?"checked":""}>${l.name}</label></div>${l.open?`<div class="key">${l.legend()}</div>`:""}</div>`).join("");
+  $("panelBody").querySelectorAll(".layer").forEach(row=>{
+    const k=+row.dataset.k, l=layers[k];
+    row.querySelector("input").onchange=e=>{l.on=e.target.checked; applyLayers()};
+    row.querySelector(".fold").onclick=()=>{l.open=!l.open; drawPanel()};
+    row.ondragstart=()=>{dragged=k};
+    row.ondragover=e=>{e.preventDefault(); row.classList.add("over")};
+    row.ondragleave=()=>row.classList.remove("over");
+    row.ondrop=e=>{e.preventDefault(); layers.splice(k,0,...layers.splice(dragged,1)); drawPanel(); applyLayers()}})}
+
+// Viewer: frames first..last of one flight segment joined in a strip, frame `current` below it
+const NEW="#00e5ff";
+let first, last, current, added, mini, miniLines;
+const follows=i=>i>0&&i<F.length&&F[i].segment===F[i-1].segment&&F[i].frame===F[i-1].frame+1;
+function openFrame(i){first=last=current=i; added=-1; $("viewer").showModal(); renderViewer()}
+function extend(step){
+  added=step<0?--first:++last; renderViewer();
+  $("along").scrollLeft=step<0?0:$("along").scrollWidth}
+function remove(step){
+  step<0?first++:last--; current=Math.min(last,Math.max(first,current)); if(added<first||added>last||added===current) added=-1;
+  renderViewer()}
+// Join every consecutive frame, or go back to the current one alone
+const isWhole=()=>!follows(first)&&!follows(last+1);
+function joinAll(){
+  if(isWhole()) first=last=current;
+  else {while(follows(first)) first--; while(follows(last+1)) last++}
+  added=-1; renderViewer(); $("strip").querySelector(".current").scrollIntoView({block:"nearest",inline:"center"})}
+// Small map: the whole segment in grey, the joined frames in colour, the current frame in white, the one added last in cyan
+function drawMini(J){
+  $("mini").hidden=!window.L; if(!window.L) return;
+  if(!mini){mini=L.map("mini",{maxZoom:14,zoomSnap:.25}); addSatellite(mini); miniLines=L.layerGroup().addTo(mini)}
+  mini.invalidateSize(); miniLines.clearLayers();
+  mini.fitBounds(J.flatMap(f=>f.track),{padding:[40,40],maxZoom:10,animate:false});
+  F.filter(f=>f.segment===J[0].segment&&!J.includes(f)).forEach(f=>L.polyline(f.track,{color:"#999",weight:3}).bindTooltip(f.id).addTo(miniLines));
+  J.forEach(f=>{const c=f.i===added?NEW:f.i===current?"#fff":colour(f);
+    edge(f).addTo(miniLines); L.polyline(f.track,{color:c,weight:4}).bindTooltip(f.id).on("click",()=>show(f.i)).addTo(miniLines); arrow(f,c).addTo(miniLines)})}
+function show(i){current=i; if(i===added) added=-1; renderViewer()}
+function renderViewer(){
+  const J=F.slice(first,last+1), f=F[current];
+  $("joined").textContent=`${J.length} frame${J.length>1?"s":""} joined`;
+  $("addBefore").disabled=!follows(first); $("addAfter").disabled=!follows(last+1);
+  $("removeFirst").disabled=$("removeLast").disabled=first===last;
+  $("addAll").textContent=isWhole()&&first<last?"Only this frame":"Join whole line"; $("addAll").disabled=isWhole()&&first===last;
+  $("along").firstElementChild.style.minWidth=J.length*FRAME_WIDTH+"px";
+  $("strip").innerHTML=J.map(x=>`<button class="${x.i===added?"added":x===f?"current":""}" title="${x.id}" onclick="show(${x.i})"><img src="images/${x.id}.jpg" alt="Frame ${x.id}"></button>`).join("");
+  drawMini(J); drawProfile();
+  $("smb").hidden=!SMB;
+  if(SMB) $("smb").lastElementChild.innerHTML=J.map(x=>`<div class="row">${smbRuns(x).map(r=>`<span style="flex-grow:${r.n};background:${smbColour(r.v)};color:${r.v!=null&&Math.abs(r.v)>S*.6?"#fff":"#111"}" title="${r.v??"no data"}">${r.v??""}</span>`).join("")}</div>`).join("");
+  $("current").innerHTML=info(f); $("true").src=`images/${f.id}_elevation.jpg`; $("top").textContent=f.limits[0]+" m"; $("bottom").textContent=f.limits[1]+" m";
+  $("raw").src=`images/${f.id}_raw.jpg`}
+// Surface elevation under the strip, frame under frame. The scale fits the frames in view, so it follows the scrolling.
+function drawProfile(){
+  const J=F.slice(first,last+1), box=$("along"), width=box.scrollWidth/J.length;
+  const z=known(J.slice(Math.floor(box.scrollLeft/width),Math.ceil((box.scrollLeft+box.clientWidth)/width)).flatMap(f=>f.elevation));
+  const pad=z.length?Math.max(2,(Math.max(...z)-Math.min(...z))*.1):0, lo=Math.min(...z)-pad, hi=Math.max(...z)+pad;
+  const panel=f=>{
+    let path="", pen="M";
+    if(z.length) f.elevation.forEach((v,k)=>{if(v==null){pen="M"; return} path+=`${pen}${k/(f.elevation.length-1)*100} ${((hi-v)/(hi-lo)*100).toFixed(2)}`; pen="L"});
+    return `<svg class="${f.i===added?"added":f.i===current?"current":""}" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#fff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`};
+  $("profile").innerHTML=`<div class="row">${J.map(panel).join("")}</div>`+(z.length?`<span>${Math.round(hi)} m</span><span>${Math.round(lo)} m</span>`:"<span>No height data</span>")}
+// Neighbouring samples in the same grid cell share one value: one coloured box per cell
+function smbRuns(f){
+  const runs=[]; (f.smb||[null]).forEach(v=>{const r=runs[runs.length-1]; r&&r.v===v?r.n++:runs.push({v,n:1})}); return runs}
+
+$("heights").textContent="Height of the snow surface, from "+(GALLERY.dem||"the radar");
+$("title").textContent=document.title=GALLERY.title;
+if(GALLERY.skipped.length){$("skipped").hidden=false; $("skipped").textContent="Turned off in this gallery: "+GALLERY.skipped.join(", ")+"."}
+if(!SMB) $("colour").querySelector('[value="smb"]').remove();
+const segments=()=>fill($("segment"),[...new Set(F.filter(f=>!$("year").value||f.year===$("year").value).map(f=>f.segment))]);
+const refilter=()=>{page=0; renderList(); drawLines(); zoomToLines()};
+fill($("year"),years); segments();
+$("year").onchange=()=>{segments(); refilter()};
+$("segment").onchange=refilter;
+for(const [id,key] of [["elevationRange","meanElevation"],["smbRange","meanSmb"]]){      // the fields hint at the range of the data
+  const values=known(F.map(f=>f[key])), [lo,hi]=$(id).querySelectorAll("input");
+  $(id).hidden=!values.length; lo.placeholder=Math.min(...values); hi.placeholder=Math.max(...values); lo.onchange=hi.onchange=refilter}
+$("colour").onchange=()=>{drawLines(); drawPanel()};
+$("prev").onclick=()=>turn(-1); $("next").onclick=()=>turn(1);
+$("addBefore").onclick=()=>extend(-1); $("addAfter").onclick=()=>extend(1); $("addAll").onclick=joinAll;
+$("removeFirst").onclick=()=>remove(-1); $("removeLast").onclick=()=>remove(1); $("along").onscroll=drawProfile;
+$("close").onclick=()=>$("viewer").close();
+$("viewer").onclick=e=>{if(e.target===$("viewer")) $("viewer").close()};
+renderList(); drawMap(); drawLines();
+</script>
+</body>
+</html>

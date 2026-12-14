@@ -1,0 +1,7 @@
+geopandas
+h5py
+matplotlib
+numpy
+pillow
+rasterio
+scipy
